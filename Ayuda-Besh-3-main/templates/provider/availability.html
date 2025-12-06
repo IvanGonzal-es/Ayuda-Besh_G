@@ -1,0 +1,361 @@
+<!-- templates/provider/availability.html -->
+{% extends "base.html" %}
+
+{% block title %}Availability Calendar - AyudaBesh{% endblock %}
+
+{% block content %}
+<div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <h1>📅 Availability Calendar</h1>
+        <button onclick="window.location.href='/provider/dashboard'" 
+                style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 4px;">
+            ← Back to Dashboard
+        </button>
+    </div>
+
+    <!-- Weekly Schedule Editor -->
+    <div style="background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 30px;">
+        <h2 style="margin: 0 0 20px 0;">Weekly Schedule</h2>
+        <p style="color: #666; margin-bottom: 20px;">Set your regular working hours for each day of the week.</p>
+        
+        <div id="weeklySchedule" style="display: grid; gap: 15px;">
+            <!-- Will be populated by JavaScript -->
+        </div>
+        
+        <button onclick="saveWeeklySchedule()" 
+                style="background: #28a745; color: white; padding: 12px 24px; border: none; border-radius: 4px; margin-top: 20px; cursor: pointer; font-size: 16px;">
+            💾 Save Weekly Schedule
+        </button>
+    </div>
+
+    <!-- Calendar View -->
+    <div style="background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 30px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 style="margin: 0;">Calendar View</h2>
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <button onclick="previousMonth()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer;">
+                    ← Previous
+                </button>
+                <span id="currentMonthYear" style="font-weight: bold; font-size: 18px;"></span>
+                <button onclick="nextMonth()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer;">
+                    Next →
+                </button>
+            </div>
+        </div>
+        
+        <div id="calendarView" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px;">
+            <!-- Will be populated by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Specific Dates Override -->
+    <div style="background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <h2 style="margin: 0 0 20px 0;">Mark Specific Dates</h2>
+        <p style="color: #666; margin-bottom: 20px;">Override your regular schedule for specific dates (e.g., holidays, special hours).</p>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; margin-bottom: 20px; align-items: end;">
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-weight: 500;">Date</label>
+                <input type="date" id="specificDate" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-weight: 500;">Start Time</label>
+                <input type="time" id="specificStartTime" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-weight: 500;">End Time</label>
+                <input type="time" id="specificEndTime" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-weight: 500;">Available</label>
+                <select id="specificAvailable" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    <option value="true">Available</option>
+                    <option value="false">Unavailable</option>
+                </select>
+            </div>
+        </div>
+        
+        <button onclick="addSpecificDate()" 
+                style="background: #0070f3; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">
+            ➕ Add Date Override
+        </button>
+        
+        <div id="specificDatesList" style="margin-top: 20px;">
+            <!-- Will be populated by JavaScript -->
+        </div>
+    </div>
+</div>
+
+<script>
+let currentMonth = new Date().getMonth() + 1;
+let currentYear = new Date().getFullYear();
+let availabilityData = null;
+let specificDates = [];
+
+const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const daysLower = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+async function loadAvailability() {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    
+    try {
+        const response = await fetch('/api/availability', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+            availabilityData = await response.json();
+            renderWeeklySchedule();
+            loadCalendar();
+            loadSpecificDates();
+        } else {
+            console.error('Failed to load availability');
+        }
+    } catch (error) {
+        console.error('Error loading availability:', error);
+    }
+}
+
+function renderWeeklySchedule() {
+    const schedule = availabilityData?.schedule || {};
+    const container = document.getElementById('weeklySchedule');
+    
+    let html = '';
+    days.forEach((day, index) => {
+        const dayLower = daysLower[index];
+        const daySchedule = schedule[dayLower] || { available: true, start: '09:00', end: '18:00', breaks: [] };
+        
+        html += `
+            <div style="display: grid; grid-template-columns: 150px 1fr auto; gap: 15px; align-items: center; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+                <div>
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                        <input type="checkbox" id="available_${dayLower}" ${daySchedule.available ? 'checked' : ''} 
+                               onchange="toggleDay('${dayLower}')" style="width: 20px; height: 20px;">
+                        <strong>${day}</strong>
+                    </label>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;" id="times_${dayLower}">
+                    <input type="time" id="start_${dayLower}" value="${daySchedule.start || '09:00'}" 
+                           style="padding: 8px; border: 1px solid #ddd; border-radius: 4px;" ${!daySchedule.available ? 'disabled' : ''}>
+                    <span>to</span>
+                    <input type="time" id="end_${dayLower}" value="${daySchedule.end || '18:00'}" 
+                           style="padding: 8px; border: 1px solid #ddd; border-radius: 4px;" ${!daySchedule.available ? 'disabled' : ''}>
+                </div>
+                <div style="color: ${daySchedule.available ? '#28a745' : '#dc3545'}; font-weight: 500;">
+                    ${daySchedule.available ? '✓ Available' : '✗ Unavailable'}
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function toggleDay(day) {
+    const checkbox = document.getElementById(`available_${day}`);
+    const startInput = document.getElementById(`start_${day}`);
+    const endInput = document.getElementById(`end_${day}`);
+    
+    startInput.disabled = !checkbox.checked;
+    endInput.disabled = !checkbox.checked;
+}
+
+async function saveWeeklySchedule() {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    
+    const schedule = {};
+    daysLower.forEach(day => {
+        const available = document.getElementById(`available_${day}`).checked;
+        schedule[day] = {
+            available: available,
+            start: document.getElementById(`start_${day}`).value || '09:00',
+            end: document.getElementById(`end_${day}`).value || '18:00',
+            breaks: []
+        };
+    });
+    
+    try {
+        const response = await fetch('/api/availability', {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                schedule: schedule,
+                specific_dates: specificDates,
+                timezone: 'Asia/Manila'
+            })
+        });
+        
+        if (response.ok) {
+            alert('Weekly schedule saved successfully!');
+            loadAvailability();
+        } else {
+            const error = await response.json();
+            alert('Error: ' + (error.error || 'Failed to save schedule'));
+        }
+    } catch (error) {
+        alert('Network error. Please try again.');
+    }
+}
+
+async function loadCalendar() {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    
+    try {
+        const response = await fetch(`/api/availability/calendar?month=${currentMonth}&year=${currentYear}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            renderCalendar(data);
+        }
+    } catch (error) {
+        console.error('Error loading calendar:', error);
+    }
+}
+
+function renderCalendar(data) {
+    document.getElementById('currentMonthYear').textContent = 
+        new Date(currentYear, currentMonth - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    
+    const container = document.getElementById('calendarView');
+    
+    // Day headers
+    let html = '';
+    days.forEach(day => {
+        html += `<div style="text-align: center; font-weight: bold; padding: 10px; background: #f8f9fa;">${day.substring(0, 3)}</div>`;
+    });
+    
+    // Calendar days
+    data.calendar.forEach(day => {
+        const date = new Date(day.date);
+        const isToday = date.toDateString() === new Date().toDateString();
+        const bgColor = day.available ? '#d4edda' : '#f8d7da';
+        const borderColor = isToday ? '#0070f3' : 'transparent';
+        
+        html += `
+            <div style="
+                border: 2px solid ${borderColor};
+                background: ${bgColor};
+                padding: 10px;
+                border-radius: 4px;
+                min-height: 80px;
+                cursor: pointer;
+            " onclick="viewDayDetails('${day.date}')">
+                <div style="font-weight: bold; margin-bottom: 5px;">${date.getDate()}</div>
+                <div style="font-size: 12px; color: #666;">
+                    ${day.available ? '✓ Available' : '✗ Unavailable'}
+                </div>
+                ${day.bookings_count > 0 ? 
+                    `<div style="font-size: 11px; color: #0070f3; margin-top: 5px;">${day.bookings_count} booking(s)</div>` : ''}
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function previousMonth() {
+    currentMonth--;
+    if (currentMonth < 1) {
+        currentMonth = 12;
+        currentYear--;
+    }
+    loadCalendar();
+}
+
+function nextMonth() {
+    currentMonth++;
+    if (currentMonth > 12) {
+        currentMonth = 1;
+        currentYear++;
+    }
+    loadCalendar();
+}
+
+function loadSpecificDates() {
+    specificDates = availabilityData?.specific_dates || [];
+    renderSpecificDates();
+}
+
+function renderSpecificDates() {
+    const container = document.getElementById('specificDatesList');
+    
+    if (specificDates.length === 0) {
+        container.innerHTML = '<p style="color: #666;">No specific date overrides set.</p>';
+        return;
+    }
+    
+    let html = '<div style="display: grid; gap: 10px;">';
+    specificDates.forEach((dateEntry, index) => {
+        const date = new Date(dateEntry.date);
+        html += `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+                <div>
+                    <strong>${date.toLocaleDateString()}</strong>
+                    <span style="margin-left: 15px; color: ${dateEntry.available ? '#28a745' : '#dc3545'};">
+                        ${dateEntry.available ? 'Available' : 'Unavailable'}
+                    </span>
+                    ${dateEntry.start && dateEntry.end ? 
+                        `<span style="margin-left: 15px; color: #666;">${dateEntry.start} - ${dateEntry.end}</span>` : ''}
+                </div>
+                <button onclick="removeSpecificDate(${index})" 
+                        style="background: #dc3545; color: white; padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer;">
+                    Remove
+                </button>
+            </div>
+        `;
+    });
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+function addSpecificDate() {
+    const date = document.getElementById('specificDate').value;
+    const startTime = document.getElementById('specificStartTime').value;
+    const endTime = document.getElementById('specificEndTime').value;
+    const available = document.getElementById('specificAvailable').value === 'true';
+    
+    if (!date) {
+        alert('Please select a date');
+        return;
+    }
+    
+    const dateEntry = {
+        date: date,
+        available: available,
+        start: startTime || '09:00',
+        end: endTime || '18:00',
+        reason: available ? null : 'Marked as unavailable'
+    };
+    
+    specificDates.push(dateEntry);
+    renderSpecificDates();
+    
+    // Save immediately
+    saveWeeklySchedule();
+}
+
+function removeSpecificDate(index) {
+    specificDates.splice(index, 1);
+    renderSpecificDates();
+    saveWeeklySchedule();
+}
+
+function viewDayDetails(date) {
+    // Could open a modal with day details
+    console.log('View details for:', date);
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    loadAvailability();
+});
+</script>
+{% endblock %}

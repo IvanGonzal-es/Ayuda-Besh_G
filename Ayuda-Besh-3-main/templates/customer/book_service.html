@@ -1,0 +1,252 @@
+<!-- templates/customer/book_service.html -->
+{% extends "base.html" %}
+
+{% block title %}Book Service - AyudaBesh{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto;">
+    <h2>Book a Service</h2>
+    
+    <div style="margin: 20px 0;">
+        <label for="serviceType" style="display: block; margin-bottom: 8px;">Select Service:</label>
+        <select id="serviceType" style="width: 100%; padding: 10px; font-size: 16px;">
+            <option value="">Choose a service</option>
+            <option value="cleaning">Domestic Cleaning</option>
+            <option value="plumbing">Plumbing</option>
+            <option value="electrical">Electrical Work</option>
+            <option value="pest_control">Pest Control</option>
+            <option value="appliance">Appliance Installation</option>
+            <option value="maintenance">General Maintenance</option>
+            <option value="online_services">Online Services</option>
+        </select>
+    </div>
+    
+    <div id="providersList" style="margin-top: 30px;">
+        <p>Select a service to see available providers</p>
+    </div>
+    
+    <div id="bookingForm" style="display: none; margin-top: 30px; padding: 20px; border: 1px solid #ddd; border-radius: 8px; background: white;">
+        <h3>Booking Details</h3>
+        <input type="hidden" id="selectedProviderId">
+        <input type="hidden" id="selectedService">
+        <input type="hidden" id="selectedProviderName">
+        
+        <div style="margin: 15px 0;">
+            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Service Provider:</label>
+            <p id="selectedProviderDisplay" style="margin: 0; padding: 8px; background: #f8f9fa; border-radius: 4px;"></p>
+        </div>
+        
+        <div style="margin: 15px 0;">
+            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Service Type:</label>
+            <p id="selectedServiceDisplay" style="margin: 0; padding: 8px; background: #f8f9fa; border-radius: 4px;"></p>
+        </div>
+        
+        <div style="margin: 15px 0;">
+            <label for="bookingTime" style="display: block; margin-bottom: 5px; font-weight: 600;">Preferred Date & Time <span style="color: red;">*</span></label>
+            <input type="datetime-local" id="bookingTime" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;" required>
+        </div>
+        
+        <div style="margin: 15px 0;">
+            <label for="serviceAddress" style="display: block; margin-bottom: 5px; font-weight: 600;">Service Address <span style="color: red;">*</span></label>
+            <input type="text" id="serviceAddress" placeholder="Enter the address where service will be performed" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;" required>
+        </div>
+        
+        <div style="margin: 15px 0;">
+            <label for="contactPhone" style="display: block; margin-bottom: 5px; font-weight: 600;">Contact Phone Number <span style="color: red;">*</span></label>
+            <input type="tel" id="contactPhone" placeholder="e.g., +63 912 345 6789" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;" required>
+        </div>
+        
+        <div style="margin: 15px 0;">
+            <label for="specialInstructions" style="display: block; margin-bottom: 5px; font-weight: 600;">Special Instructions or Notes</label>
+            <textarea id="specialInstructions" rows="3" placeholder="Any special requirements or instructions for the provider..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; resize: vertical;"></textarea>
+        </div>
+        
+        <div style="margin: 15px 0; padding: 15px; background: #e8f5e9; border-radius: 4px; border-left: 4px solid #4caf50;">
+            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Estimated Price:</label>
+            <p style="margin: 0; font-size: 20px; font-weight: 600; color: #0070f3;">₱<span id="bookingPrice">500</span>/hr</p>
+            <small style="color: #666;">Final price may vary based on service requirements</small>
+        </div>
+        
+        <button onclick="confirmBooking()" style="background: #0070f3; color: white; padding: 12px 24px; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; width: 100%; margin-top: 10px;">
+            Confirm Booking
+        </button>
+    </div>
+</div>
+
+<script>
+let selectedProvider = null;
+
+async function loadProviders() {
+    const service = document.getElementById('serviceType').value;
+    if (!service) {
+        document.getElementById('providersList').innerHTML = '<p>Select a service to see available providers</p>';
+        return;
+    }
+    
+    try {
+        // ✅ Get token from localStorage
+        const token = localStorage.getItem('token');
+        const headers = token ? {'Authorization': `Bearer ${token}`} : {};
+        
+        const response = await fetch(`/api/providers?service=${service}`, {headers});
+        const providers = await response.json();
+        
+        if (providers.length === 0) {
+            document.getElementById('providersList').innerHTML = '<p>No verified providers available for this service</p>';
+            return;
+        }
+        
+        let html = '<h3>Available Verified Providers:</h3>';
+        providers.forEach(provider => {
+            // ✅ Show verification badge
+            const verifiedBadge = provider.is_verified ? '<span style="background: #28a745; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 8px;">Verified</span>' : '';
+            const rating = provider.rating ? `⭐ ${provider.rating}/5` : 'No ratings yet';
+            html += `
+                <div style="border: 1px solid #ddd; padding: 20px; margin: 15px 0; border-radius: 8px; cursor: pointer;" 
+                     onclick="selectProvider('${provider._id}', '${provider.fullName}', ${provider.hourly_rate || 500})">
+                    <h4>${provider.fullName}${verifiedBadge}</h4>
+                    <p><strong>Service:</strong> ${service.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</p>
+                    <p><strong>Price:</strong> ₱${provider.hourly_rate || 500}/hr</p>
+                    <p><strong>Rating:</strong> ${rating}</p>
+                    <p><strong>Location:</strong> ${provider.location || 'Not specified'}</p>
+                </div>
+            `;
+        });
+        document.getElementById('providersList').innerHTML = html;
+        
+        // Auto-select provider if coming from dashboard
+        if (prefillBookingInfo && prefillBookingInfo.provider_id) {
+            setTimeout(() => {
+                const providerElements = document.querySelectorAll('[onclick*="selectProvider"]');
+                providerElements.forEach(element => {
+                    const onclickAttr = element.getAttribute('onclick');
+                    if (onclickAttr && onclickAttr.includes(prefillBookingInfo.provider_id)) {
+                        // Extract provider info from the onclick attribute
+                        const match = onclickAttr.match(/selectProvider\('([^']+)',\s*'([^']+)',\s*(\d+)\)/);
+                        if (match && match[1] === prefillBookingInfo.provider_id) {
+                            selectProvider(match[1], match[2], parseInt(match[3]));
+                            prefillBookingInfo = null; // Clear after use
+                        }
+                    }
+                });
+            }, 300); // Wait for DOM to update
+        }
+    } catch (error) {
+        console.error('Error loading providers:', error);
+        document.getElementById('providersList').innerHTML = '<p>Failed to load providers. Please try again.</p>';
+    }
+}
+
+function selectProvider(providerId, fullName, price) {
+    selectedProvider = { id: providerId, name: fullName, price: price };
+    document.getElementById('selectedProviderId').value = providerId;
+    document.getElementById('selectedProviderName').value = fullName;
+    const serviceType = document.getElementById('serviceType').value;
+    document.getElementById('selectedService').value = serviceType;
+    
+    // Display selected provider and service
+    document.getElementById('selectedProviderDisplay').textContent = fullName;
+    document.getElementById('selectedServiceDisplay').textContent = serviceType.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+    document.getElementById('bookingPrice').textContent = price;
+    document.getElementById('bookingForm').style.display = 'block';
+    
+    // Scroll to booking form
+    document.getElementById('bookingForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function confirmBooking() {
+    const bookingTime = document.getElementById('bookingTime').value;
+    const serviceAddress = document.getElementById('serviceAddress').value.trim();
+    const contactPhone = document.getElementById('contactPhone').value.trim();
+    const specialInstructions = document.getElementById('specialInstructions').value.trim();
+    
+    if (!bookingTime) {
+        alert('Please select a booking date and time');
+        return;
+    }
+    
+    if (!serviceAddress) {
+        alert('Please enter the service address');
+        document.getElementById('serviceAddress').focus();
+        return;
+    }
+    
+    if (!contactPhone) {
+        alert('Please enter your contact phone number');
+        document.getElementById('contactPhone').focus();
+        return;
+    }
+    
+    const user = JSON.parse(localStorage.getItem('user'));
+    const token = localStorage.getItem('token');
+    
+    if (!user || !token) {
+        alert('Please log in first');
+        window.location.href = '/login';
+        return;
+    }
+    
+    try {
+        // Convert datetime-local to ISO format
+        const isoDateTime = new Date(bookingTime).toISOString();
+        
+        const response = await fetch('/api/book', {
+            method: 'POST',
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                customer_id: user.id,
+                customer_name: user.fullName,
+                customer_email: user.email,
+                customer_phone: contactPhone,
+                provider_id: selectedProvider.id,
+                service_type: document.getElementById('selectedService').value,
+                booking_time: isoDateTime,
+                service_address: serviceAddress,
+                special_instructions: specialInstructions,
+                price: selectedProvider.price
+            })
+        });
+        
+        const result = await response.json();
+        if (response.ok) {
+            alert('Booking confirmed! Your provider will be notified and will contact you soon.');
+            window.location.href = '/customer/dashboard';
+        } else {
+            const errorMsg = result.error || 'Booking failed. Please try again.';
+            alert('Booking failed: ' + errorMsg);
+            if (errorMsg.includes('Token')) {
+                window.location.href = '/login';
+            }
+        }
+    } catch (error) {
+        console.error('Booking error:', error);
+        alert('Network error. Please check your connection and try again.');
+    }
+}
+
+// Store prefill booking info globally for use after providers load
+let prefillBookingInfo = null;
+
+// Check for prefill booking info from dashboard
+document.addEventListener('DOMContentLoaded', () => {
+    const prefillBooking = sessionStorage.getItem('prefillBooking');
+    if (prefillBooking) {
+        try {
+            prefillBookingInfo = JSON.parse(prefillBooking);
+            document.getElementById('serviceType').value = prefillBookingInfo.service_type;
+            sessionStorage.removeItem('prefillBooking'); // Clear after use
+            // Load providers for the selected service
+            loadProviders();
+        } catch (error) {
+            console.error('Error parsing prefill booking:', error);
+        }
+    }
+});
+
+// Initialize
+document.getElementById('serviceType').addEventListener('change', loadProviders);
+</script>
+{% endblock %}

@@ -1,0 +1,175 @@
+<!-- templates/admin/dashboard.html -->
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - AyudaBesh{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_dashboard.css') }}">
+{% endblock %}
+
+{% block content %}
+<div style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden;">
+<div class="admin-dashboard">
+    <header class="dashboard-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Logo" class="logo" onerror="this.style.display='none'">
+            <span style="font-size: 1.2rem; font-weight: bold; color: #333;">AyudaBesh</span>
+        </div>
+        <button class="logout-button" onclick="logout()">Logout</button>
+    </header>
+
+    <aside class="sidebar">
+        <nav class="sidebar-nav">
+            <a href="/admin/dashboard" class="nav-item active">Dashboard</a>
+            <a href="/admin/provider-verification" class="nav-item">Providers</a>
+            <a href="/admin/dispute-management" class="nav-item">Disputes</a>
+            <a href="/admin/reports" class="nav-item">Reports</a>
+        </nav>
+    </aside>
+
+    <main class="dashboard-main">
+        <!-- Analytics Overview -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px;">
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center;">
+                <h3 style="margin: 0 0 10px 0; color: #0070f3; font-size: 2rem;"><span id="totalBookings">0</span></h3>
+                <p style="margin: 0; color: #666;">Total Bookings</p>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center;">
+                <h3 style="margin: 0 0 10px 0; color: #28a745; font-size: 2rem;">₱<span id="totalRevenue">0</span></h3>
+                <p style="margin: 0; color: #666;">Total Revenue</p>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center;">
+                <h3 style="margin: 0 0 10px 0; color: #17a2b8; font-size: 2rem;"><span id="activeProviders">0</span></h3>
+                <p style="margin: 0; color: #666;">Active Providers</p>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center;">
+                <h3 style="margin: 0 0 10px 0; color: #ffc107; font-size: 2rem;"><span id="totalCustomers">0</span></h3>
+                <p style="margin: 0; color: #666;">Total Customers</p>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center;">
+                <h3 style="margin: 0 0 10px 0; color: #dc3545; font-size: 2rem;"><span id="openDisputes">0</span></h3>
+                <p style="margin: 0; color: #666;">Open Disputes</p>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); text-align: center;">
+                <h3 style="margin: 0 0 10px 0; color: #6f42c1; font-size: 2rem;"><span id="avgRating">0</span></h3>
+                <p style="margin: 0; color: #666;">Avg Rating</p>
+            </div>
+        </div>
+
+        <!-- Today & Month Stats -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 30px;">
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                <h3 style="margin: 0 0 15px 0;">Today's Activity</h3>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                    <span>Bookings:</span>
+                    <strong id="todayBookings">0</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span>Revenue:</span>
+                    <strong>₱<span id="todayRevenue">0</span></strong>
+                </div>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                <h3 style="margin: 0 0 15px 0;">This Month</h3>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                    <span>Bookings:</span>
+                    <strong id="monthBookings">0</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span>Revenue:</span>
+                    <strong>₱<span id="monthRevenue">0</span></strong>
+                </div>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                <h3 style="margin: 0 0 15px 0;">Bookings Status</h3>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                    <span>Completed:</span>
+                    <strong id="completedBookings">0</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                    <span>Pending:</span>
+                    <strong id="pendingBookings">0</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span>Accepted:</span>
+                    <strong id="acceptedBookings">0</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+            <div class="dashboard-card provider-verification">
+                <h2>Provider Verification</h2>
+                <p>Review and verify service provider applications. <span id="pendingProviders">0</span> pending verification.</p>
+                <button class="card-button" onclick="window.location.href='/admin/provider-verification'">Go to Provider Verification</button>
+            </div>
+
+            <div class="dashboard-card dispute-management">
+                <h2>Dispute Management</h2>
+                <p>Handle customer-provider disputes, resolve conflicts, and ensure fair resolution for all parties involved.</p>
+                <button class="card-button" onclick="window.location.href='/admin/dispute-management'">Go to Dispute Management</button>
+            </div>
+
+            <div class="dashboard-card reports">
+                <h2>Reports & Analytics</h2>
+                <p>Generate detailed reports on bookings, providers, customers, and earnings.</p>
+                <button class="card-button" onclick="window.location.href='/admin/reports'">Go to Reports</button>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+async function loadAdminData() {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        console.error('No token found');
+        return;
+    }
+
+    try {
+        // Load dashboard statistics
+        const statsResponse = await fetch('/api/admin/dashboard/stats', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (statsResponse.ok) {
+            const stats = await statsResponse.json();
+            document.getElementById('totalBookings').textContent = stats.total_bookings || 0;
+            document.getElementById('totalRevenue').textContent = (stats.total_revenue || 0).toLocaleString();
+            document.getElementById('activeProviders').textContent = stats.active_providers || 0;
+            document.getElementById('totalCustomers').textContent = stats.total_customers || 0;
+            document.getElementById('openDisputes').textContent = stats.open_disputes || 0;
+            document.getElementById('avgRating').textContent = (stats.average_rating || 0).toFixed(1);
+            document.getElementById('todayBookings').textContent = stats.today_bookings || 0;
+            document.getElementById('todayRevenue').textContent = (stats.today_revenue || 0).toLocaleString();
+            document.getElementById('monthBookings').textContent = stats.month_bookings || 0;
+            document.getElementById('monthRevenue').textContent = (stats.month_revenue || 0).toLocaleString();
+            document.getElementById('completedBookings').textContent = stats.bookings_by_status?.completed || 0;
+            document.getElementById('pendingBookings').textContent = stats.bookings_by_status?.pending || 0;
+            document.getElementById('acceptedBookings').textContent = stats.bookings_by_status?.accepted || 0;
+            document.getElementById('pendingProviders').textContent = stats.pending_providers || 0;
+        } else {
+            console.error('Failed to load stats:', statsResponse.status);
+            // Set defaults on error
+            document.getElementById('totalBookings').textContent = '0';
+            document.getElementById('activeProviders').textContent = '0';
+            document.getElementById('totalCustomers').textContent = '0';
+            document.getElementById('openDisputes').textContent = '0';
+        }
+    } catch (error) {
+        console.error('Error loading admin data:', error);
+        // Set defaults on error
+        document.getElementById('totalBookings').textContent = '0';
+        document.getElementById('activeProviders').textContent = '0';
+        document.getElementById('totalCustomers').textContent = '0';
+        document.getElementById('openDisputes').textContent = '0';
+    }
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', loadAdminData);
+</script>
+</div>
+{% endblock %}

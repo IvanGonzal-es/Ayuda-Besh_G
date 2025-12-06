@@ -1,0 +1,647 @@
+<!-- templates/admin/provider_verification.html -->
+{% extends "base.html" %}
+
+{% block title %}Provider Verification - AyudaBesh{% endblock %}
+
+{% block content %}
+<div style="max-width: 1000px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <h1>Provider Verification</h1>
+        <button onclick="window.location.href='/admin/dashboard'" 
+                style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 4px;">
+            ← Back to Dashboard
+        </button>
+    </div>
+
+    <div id="pendingProviders" style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <h3>Pending Verification</h3>
+        <p>Loading providers...</p>
+    </div>
+
+    <div id="verifiedProviders" style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-top: 20px;">
+        <h3>Verified Providers</h3>
+        <p>Loading providers...</p>
+    </div>
+</div>
+
+<!-- Provider Details Modal (for Verification) -->
+<div id="providerModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); overflow: auto;">
+    <div style="background-color: #fefefe; margin: 5% auto; padding: 0; border: 1px solid #888; width: 90%; max-width: 600px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+        <div style="padding: 20px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
+            <h2 style="margin: 0; color: #333;">Provider Details</h2>
+            <span id="closeModal" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 20px;" onclick="closeProviderModal()">&times;</span>
+        </div>
+        <div id="providerModalContent" style="padding: 20px; max-height: 70vh; overflow-y: auto;">
+            <p>Loading provider details...</p>
+        </div>
+        <div style="padding: 20px; border-top: 1px solid #ddd; display: flex; gap: 10px; justify-content: flex-end;">
+            <button onclick="closeProviderModal()" style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">
+                Cancel
+            </button>
+            <button id="confirmVerifyBtn" onclick="confirmVerification()" style="background: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">
+                Confirm Verification
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Provider Rejection Modal -->
+<div id="rejectModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); overflow: auto;">
+    <div style="background-color: #fefefe; margin: 5% auto; padding: 0; border: 1px solid #888; width: 90%; max-width: 600px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+        <div style="padding: 20px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center; background-color: #fff3cd;">
+            <h2 style="margin: 0; color: #856404;">Reject Provider</h2>
+            <span id="closeRejectModal" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 20px;" onclick="closeRejectModal()">&times;</span>
+        </div>
+        <div id="rejectModalContent" style="padding: 20px; max-height: 70vh; overflow-y: auto;">
+            <p>Loading provider details...</p>
+        </div>
+        <div style="padding: 20px; border-top: 1px solid #ddd;">
+            <div style="margin-bottom: 15px;">
+                <label for="rejectionReason" style="display: block; margin-bottom: 8px; font-weight: 600; color: #333;">
+                    Rejection Reason <span style="color: #d9534f;">*</span>
+                </label>
+                <textarea 
+                    id="rejectionReason" 
+                    rows="4" 
+                    placeholder="Please provide a reason for rejecting this provider (e.g., incomplete documentation, does not meet requirements, etc.)"
+                    style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-family: inherit; font-size: 14px; resize: vertical;"
+                    required
+                ></textarea>
+                <small style="color: #666; display: block; margin-top: 5px;">This reason will be stored and may be visible to the provider.</small>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button onclick="closeRejectModal()" style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">
+                    Cancel
+                </button>
+                <button id="confirmRejectBtn" onclick="confirmRejection()" style="background: #d9534f; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">
+                    Confirm Rejection
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadProviders() {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        console.error('No token found');
+        return;
+    }
+    
+    try {
+        // Fetch pending providers
+        const pendingResponse = await fetch('/api/admin/providers/pending', {
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        // Fetch verified providers
+        const verifiedResponse = await fetch('/api/admin/providers/verified', {
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        let pendingHtml = '';
+        let verifiedHtml = '';
+        
+        if (pendingResponse.ok) {
+            const pendingProviders = await pendingResponse.json();
+            
+            if (pendingProviders.length === 0) {
+                pendingHtml = '<p style="padding: 20px; color: #666;">No pending providers to verify.</p>';
+            } else {
+                pendingHtml = `
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                        <thead>
+                            <tr style="background: #f8f9fa;">
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Name</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Email</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Services</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Location</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${pendingProviders.map(provider => {
+                                        const services = provider.services_offered && provider.services_offered.length > 0 
+                                            ? provider.services_offered.map(s => s.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())).join(', ') 
+                                            : 'No services specified';
+                                return `
+                                    <tr style="border-bottom: 1px solid #eee;">
+                                        <td style="padding: 12px;">${provider.fullName || 'N/A'}</td>
+                                        <td style="padding: 12px;">${provider.email || 'N/A'}</td>
+                                        <td style="padding: 12px;">${services}</td>
+                                        <td style="padding: 12px;">${provider.location || 'Not specified'}</td>
+                                        <td style="padding: 12px;">
+                                            <button onclick="verifyProvider('${provider._id}')" 
+                                                    style="background: #28a745; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; margin-right: 5px; cursor: pointer;">
+                                                Verify
+                                            </button>
+                                            <button onclick="rejectProvider('${provider._id}')" 
+                                                    style="background: #d9534f; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; margin-right: 5px;">
+                                                Reject
+                                            </button>
+                                            <button onclick="deleteProvider('${provider._id}', '${provider.fullName || 'Provider'}')" 
+                                                    style="background: #6c757d; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; cursor: pointer;">
+                                                Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }
+        } else {
+            // Get error details
+            let errorMsg = 'Error loading pending providers.';
+            try {
+                const errorData = await pendingResponse.json();
+                errorMsg = errorData.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${pendingResponse.status}: ${pendingResponse.statusText}`;
+            }
+            pendingHtml = `<p style="padding: 20px; color: #d9534f;">${errorMsg}</p>`;
+            console.error('Pending providers error:', errorMsg, pendingResponse.status);
+        }
+        
+        if (verifiedResponse.ok) {
+            const verifiedProviders = await verifiedResponse.json();
+            
+            if (verifiedProviders.length === 0) {
+                verifiedHtml = '<p style="padding: 20px; color: #666;">No verified providers yet.</p>';
+            } else {
+                verifiedHtml = `
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                        <thead>
+                            <tr style="background: #f8f9fa;">
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Name</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Services</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Rating</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Total Jobs</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${verifiedProviders.map(provider => {
+                                        const services = provider.services_offered && provider.services_offered.length > 0 
+                                            ? provider.services_offered.map(s => s.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())).join(', ') 
+                                            : 'No services specified';
+                                const rating = provider.rating > 0 ? `⭐ ${provider.rating}/5` : 'No ratings yet';
+                                return `
+                                    <tr style="border-bottom: 1px solid #eee;">
+                                        <td style="padding: 12px;">${provider.fullName || 'N/A'}</td>
+                                        <td style="padding: 12px;">${services}</td>
+                                        <td style="padding: 12px;">${rating}</td>
+                                        <td style="padding: 12px;">${provider.total_jobs || 0}</td>
+                                        <td style="padding: 12px;">
+                                            <span style="background: #28a745; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px; margin-right: 5px;">
+                                                Verified
+                                            </span>
+                                            <button onclick="deleteProvider('${provider._id}', '${provider.fullName || 'Provider'}')" 
+                                                    style="background: #6c757d; color: white; padding: 4px 8px; border: none; border-radius: 4px; font-size: 11px; cursor: pointer;">
+                                                Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }
+        } else {
+            // Get error details
+            let errorMsg = 'Error loading verified providers.';
+            try {
+                const errorData = await verifiedResponse.json();
+                errorMsg = errorData.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${verifiedResponse.status}: ${verifiedResponse.statusText}`;
+            }
+            verifiedHtml = `<p style="padding: 20px; color: #d9534f;">${errorMsg}</p>`;
+            console.error('Verified providers error:', errorMsg, verifiedResponse.status);
+        }
+        
+        document.getElementById('pendingProviders').innerHTML = '<h3>Pending Verification</h3>' + pendingHtml;
+        document.getElementById('verifiedProviders').innerHTML = '<h3>Verified Providers</h3>' + verifiedHtml;
+    } catch (error) {
+        console.error('Error loading providers:', error);
+        document.getElementById('pendingProviders').innerHTML = '<h3>Pending Verification</h3><p style="padding: 20px; color: #d9534f;">Failed to load providers. Please try again.</p>';
+        document.getElementById('verifiedProviders').innerHTML = '<h3>Verified Providers</h3><p style="padding: 20px; color: #d9534f;">Failed to load providers. Please try again.</p>';
+    }
+}
+
+let currentProviderId = null;
+let currentProviderData = null;
+
+async function verifyProvider(providerId) {
+    currentProviderId = providerId;
+    
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    // Show loading state
+    document.getElementById('providerModalContent').innerHTML = '<p>Loading provider details...</p>';
+    document.getElementById('providerModal').style.display = 'block';
+    
+    try {
+        // Fetch provider details
+        const response = await fetch(`/api/admin/providers/${providerId}`, {
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (response.ok) {
+            currentProviderData = await response.json();
+            displayProviderDetails(currentProviderData);
+        } else {
+            let errorMsg = 'Failed to load provider details.';
+            try {
+                const error = await response.json();
+                errorMsg = error.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${response.status}: ${response.statusText}`;
+            }
+            document.getElementById('providerModalContent').innerHTML = `<p style="color: #d9534f;">${errorMsg}</p>`;
+            console.error('Load provider details error:', errorMsg, response.status);
+        }
+    } catch (error) {
+        console.error('Network error:', error);
+        document.getElementById('providerModalContent').innerHTML = '<p style="color: #d9534f;">Network error. Please check your connection and try again.</p>';
+    }
+}
+
+function displayProviderDetails(provider) {
+    const services = provider.services_offered && provider.services_offered.length > 0 
+        ? provider.services_offered.map(s => s.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())).join(', ')
+        : 'No services specified';
+    
+    const createdAt = provider.createdAt ? new Date(provider.createdAt).toLocaleDateString() : 'N/A';
+    
+    const html = `
+        <div style="display: grid; gap: 20px;">
+            <div>
+                <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #0070f3; padding-bottom: 5px;">Personal Information</h3>
+                <div style="display: grid; gap: 10px;">
+                    <div>
+                        <strong style="color: #666;">Full Name:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.fullName || 'N/A'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Email:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.email || 'N/A'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Username:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.username || 'N/A'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Account Created:</strong>
+                        <p style="margin: 5px 0; color: #333;">${createdAt}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div>
+                <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #0070f3; padding-bottom: 5px;">Service Information</h3>
+                <div style="display: grid; gap: 10px;">
+                    <div>
+                        <strong style="color: #666;">Services Offered:</strong>
+                        <p style="margin: 5px 0; color: #333;">${services}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Location:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.location || 'Not specified'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Hourly Rate:</strong>
+                        <p style="margin: 5px 0; color: #333;">₱${provider.hourly_rate || 0}/hour</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Description:</strong>
+                        <p style="margin: 5px 0; color: #333; line-height: 1.6;">${provider.description || 'No description provided'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Service Radius:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.service_radius ? provider.service_radius + ' km' : 'Not specified'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Equipment/Tools:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.equipment || 'Not specified'}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div>
+                <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #0070f3; padding-bottom: 5px;">Verification Status</h3>
+                <div>
+                    <strong style="color: #666;">Status:</strong>
+                    <span style="background: #ffc107; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px; margin-left: 10px;">
+                        Pending Verification
+                    </span>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('providerModalContent').innerHTML = html;
+}
+
+function closeProviderModal() {
+    document.getElementById('providerModal').style.display = 'none';
+    currentProviderId = null;
+    currentProviderData = null;
+}
+
+async function confirmVerification() {
+    if (!currentProviderId) {
+        alert('No provider selected.');
+        return;
+    }
+    
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    // Disable button during request
+    const confirmBtn = document.getElementById('confirmVerifyBtn');
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Verifying...';
+    
+    try {
+        const response = await fetch(`/api/admin/verify-provider/${currentProviderId}`, {
+            method: 'POST',
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            closeProviderModal();
+            alert('Provider verified successfully!');
+            loadProviders(); // Refresh the list
+        } else {
+            let errorMsg = 'Failed to verify provider.';
+            try {
+                const error = await response.json();
+                errorMsg = error.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${response.status}: ${response.statusText}`;
+            }
+            alert('Error: ' + errorMsg);
+            console.error('Verify provider error:', errorMsg, response.status);
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Confirm Verification';
+        }
+    } catch (error) {
+        console.error('Network error:', error);
+        alert('Network error. Please check your connection and try again.');
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Confirm Verification';
+    }
+}
+
+// Close modal when clicking outside of it
+window.onclick = function(event) {
+    const modal = document.getElementById('providerModal');
+    if (event.target == modal) {
+        closeProviderModal();
+    }
+}
+
+let currentRejectProviderId = null;
+let currentRejectProviderData = null;
+
+async function rejectProvider(providerId) {
+    currentRejectProviderId = providerId;
+    
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    // Show loading state
+    document.getElementById('rejectModalContent').innerHTML = '<p>Loading provider details...</p>';
+    document.getElementById('rejectModal').style.display = 'block';
+    document.getElementById('rejectionReason').value = ''; // Clear previous reason
+    
+    try {
+        // Fetch provider details
+        const response = await fetch(`/api/admin/providers/${providerId}`, {
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (response.ok) {
+            currentRejectProviderData = await response.json();
+            displayRejectProviderDetails(currentRejectProviderData);
+        } else {
+            let errorMsg = 'Failed to load provider details.';
+            try {
+                const error = await response.json();
+                errorMsg = error.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${response.status}: ${response.statusText}`;
+            }
+            document.getElementById('rejectModalContent').innerHTML = `<p style="color: #d9534f;">${errorMsg}</p>`;
+            console.error('Load provider details error:', errorMsg, response.status);
+        }
+    } catch (error) {
+        console.error('Network error:', error);
+        document.getElementById('rejectModalContent').innerHTML = '<p style="color: #d9534f;">Network error. Please check your connection and try again.</p>';
+    }
+}
+
+function displayRejectProviderDetails(provider) {
+    const services = provider.services_offered && provider.services_offered.length > 0 
+        ? provider.services_offered.map(s => s.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())).join(', ')
+        : 'No services specified';
+    
+    const createdAt = provider.createdAt ? new Date(provider.createdAt).toLocaleDateString() : 'N/A';
+    
+    const html = `
+        <div style="display: grid; gap: 20px;">
+            <div style="background-color: #fff3cd; padding: 15px; border-radius: 4px; border-left: 4px solid #ffc107;">
+                <strong style="color: #856404;">⚠️ Warning:</strong>
+                <p style="margin: 5px 0 0 0; color: #856404;">You are about to reject this provider. Please provide a clear reason below.</p>
+            </div>
+            
+            <div>
+                <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #d9534f; padding-bottom: 5px;">Provider Information</h3>
+                <div style="display: grid; gap: 10px;">
+                    <div>
+                        <strong style="color: #666;">Full Name:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.fullName || 'N/A'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Email:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.email || 'N/A'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Services Offered:</strong>
+                        <p style="margin: 5px 0; color: #333;">${services}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Location:</strong>
+                        <p style="margin: 5px 0; color: #333;">${provider.location || 'Not specified'}</p>
+                    </div>
+                    <div>
+                        <strong style="color: #666;">Account Created:</strong>
+                        <p style="margin: 5px 0; color: #333;">${createdAt}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('rejectModalContent').innerHTML = html;
+}
+
+function closeRejectModal() {
+    document.getElementById('rejectModal').style.display = 'none';
+    currentRejectProviderId = null;
+    currentRejectProviderData = null;
+    document.getElementById('rejectionReason').value = '';
+}
+
+async function confirmRejection() {
+    if (!currentRejectProviderId) {
+        alert('No provider selected.');
+        return;
+    }
+    
+    const rejectionReason = document.getElementById('rejectionReason').value.trim();
+    if (!rejectionReason) {
+        alert('Please provide a reason for rejection.');
+        document.getElementById('rejectionReason').focus();
+        return;
+    }
+    
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    // Disable button during request
+    const confirmBtn = document.getElementById('confirmRejectBtn');
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Rejecting...';
+    
+    try {
+        const response = await fetch(`/api/admin/reject-provider/${currentRejectProviderId}`, {
+            method: 'POST',
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ reason: rejectionReason })
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            closeRejectModal();
+            alert('Provider rejected successfully.');
+            loadProviders(); // Refresh the list
+        } else {
+            let errorMsg = 'Failed to reject provider.';
+            try {
+                const error = await response.json();
+                errorMsg = error.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${response.status}: ${response.statusText}`;
+            }
+            alert('Error: ' + errorMsg);
+            console.error('Reject provider error:', errorMsg, response.status);
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Confirm Rejection';
+        }
+    } catch (error) {
+        console.error('Network error:', error);
+        alert('Network error. Please check your connection and try again.');
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Confirm Rejection';
+    }
+}
+
+async function deleteProvider(providerId, providerName) {
+    if (!confirm(`Are you sure you want to delete provider "${providerName}"?\n\nThis action cannot be undone. The provider account will be permanently removed.`)) {
+        return;
+    }
+    
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/admin/delete-provider/${providerId}`, {
+            method: 'DELETE',
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            alert('Provider deleted successfully!');
+            loadProviders(); // Refresh the list
+        } else {
+            let errorMsg = 'Failed to delete provider.';
+            try {
+                const error = await response.json();
+                errorMsg = error.error || errorMsg;
+            } catch (e) {
+                errorMsg = `Error ${response.status}: ${response.statusText}`;
+            }
+            alert('Error: ' + errorMsg);
+            console.error('Delete provider error:', errorMsg, response.status);
+        }
+    } catch (error) {
+        console.error('Network error:', error);
+        alert('Network error. Please check your connection and try again.');
+    }
+}
+
+// Close reject modal when clicking outside of it
+window.onclick = function(event) {
+    const modal = document.getElementById('providerModal');
+    const rejectModal = document.getElementById('rejectModal');
+    if (event.target == modal) {
+        closeProviderModal();
+    }
+    if (event.target == rejectModal) {
+        closeRejectModal();
+    }
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', loadProviders);
+</script>
+{% endblock %}

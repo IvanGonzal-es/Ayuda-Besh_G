@@ -1,0 +1,619 @@
+<!-- templates/admin/dispute_management.html -->
+{% extends "base.html" %}
+
+{% block title %}Dispute Management - AyudaBesh{% endblock %}
+
+{% block content %}
+<div style="max-width: 1000px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <h1>Dispute Management</h1>
+        <button onclick="window.location.href='/admin/dashboard'" 
+                style="background: #6c757d; color: white; padding: 10px 20px; border: none; border-radius: 4px;">
+            ← Back to Dashboard
+        </button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="margin: 0 0 10px 0;">Open Disputes</h3>
+            <p id="openDisputesCount" style="font-size: 24px; font-weight: bold; color: #d9534f; margin: 0;">0</p>
+        </div>
+        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="margin: 0 0 10px 0;">Pending Reports</h3>
+            <p id="pendingReportsCount" style="font-size: 24px; font-weight: bold; color: #ffc107; margin: 0;">0</p>
+        </div>
+    </div>
+
+    <div id="disputes" style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0;">Open Disputes</h3>
+            <button onclick="loadDisputes()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px;">
+                🔄 Refresh
+            </button>
+        </div>
+        <p>Loading disputes...</p>
+    </div>
+
+    <div id="reports" style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0;">Service Reports</h3>
+            <button onclick="loadReports()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px;">
+                🔄 Refresh
+            </button>
+        </div>
+        <p>Loading reports...</p>
+    </div>
+
+    <div id="resolvedDisputes" style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <h3>Resolved Disputes</h3>
+        <p>Loading resolved disputes...</p>
+    </div>
+</div>
+
+<script>
+async function loadDisputes() {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    
+    try {
+        const response = await fetch('/api/admin/disputes', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+            const disputes = await response.json();
+            const openDisputes = disputes.filter(d => d.status === 'open');
+            const resolvedDisputes = disputes.filter(d => d.status === 'resolved');
+            
+            document.getElementById('openDisputesCount').textContent = openDisputes.length;
+            
+            if (openDisputes.length === 0) {
+                document.getElementById('disputes').innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="margin: 0;">Open Disputes</h3>
+                        <button onclick="loadDisputes()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px;">
+                            🔄 Refresh
+                        </button>
+                    </div>
+                    <p style="padding: 20px; color: #666;">No open disputes.</p>
+                `;
+            } else {
+                let openHtml = `
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                        <thead>
+                            <tr style="background: #f8f9fa;">
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Booking ID</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Customer</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Provider</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Issue</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Date</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                openDisputes.forEach(dispute => {
+                    const date = new Date(dispute.created_at).toLocaleDateString('en-US', {
+                        month: 'short', day: 'numeric', year: 'numeric'
+                    });
+                    openHtml += `
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 12px;">${dispute.booking_id.substring(0, 8)}</td>
+                            <td style="padding: 12px;">${dispute.customer_name || 'Unknown'}</td>
+                            <td style="padding: 12px;">${dispute.provider_company_name || dispute.provider_name || 'Unknown'}</td>
+                            <td style="padding: 12px;">${dispute.description.substring(0, 50)}${dispute.description.length > 50 ? '...' : ''}</td>
+                            <td style="padding: 12px;">${date}</td>
+                            <td style="padding: 12px;">
+                                <button onclick="viewDisputeDetails('${dispute._id}')" 
+                                        style="background: #0070f3; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; margin-right: 5px; cursor: pointer;">
+                                    View
+                                </button>
+                                <button onclick="resolveDispute('${dispute._id}')" 
+                                        style="background: #28a745; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; cursor: pointer;">
+                                    Resolve
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                
+                openHtml += '</tbody></table>';
+                document.getElementById('disputes').innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="margin: 0;">Open Disputes</h3>
+                        <button onclick="loadDisputes()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px;">
+                            🔄 Refresh
+                        </button>
+                    </div>
+                    ${openHtml}
+                `;
+            }
+            
+            // Resolved disputes
+            if (resolvedDisputes.length === 0) {
+                document.getElementById('resolvedDisputes').innerHTML = '<h3>Resolved Disputes</h3><p style="padding: 20px; color: #666;">No resolved disputes.</p>';
+            } else {
+                let resolvedHtml = `
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                        <thead>
+                            <tr style="background: #f8f9fa;">
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Booking ID</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Customer</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Provider</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Resolved Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                resolvedDisputes.forEach(dispute => {
+                    const date = new Date(dispute.resolved_at || dispute.created_at).toLocaleDateString('en-US', {
+                        month: 'short', day: 'numeric', year: 'numeric'
+                    });
+                    resolvedHtml += `
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 12px;">${dispute.booking_id.substring(0, 8)}</td>
+                            <td style="padding: 12px;">${dispute.customer_name || 'Unknown'}</td>
+                            <td style="padding: 12px;">${dispute.provider_name || 'Unknown'}</td>
+                            <td style="padding: 12px;">${date}</td>
+                        </tr>
+                    `;
+                });
+                
+                resolvedHtml += '</tbody></table>';
+                document.getElementById('resolvedDisputes').innerHTML = '<h3>Resolved Disputes</h3>' + resolvedHtml;
+            }
+        }
+    } catch (error) {
+        console.error('Error loading disputes:', error);
+        document.getElementById('disputes').innerHTML = '<h3>Open Disputes</h3><p style="padding: 20px; color: #d9534f;">Failed to load disputes. Please try again.</p>';
+    }
+}
+
+async function loadReports() {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    
+    try {
+        const response = await fetch('/api/admin/reports', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+            const allReports = await response.json();
+            // Separate checked and unchecked reports
+            const uncheckedReports = allReports.filter(r => !r.checked);
+            const checkedReports = allReports.filter(r => r.checked);
+            
+            if (allReports.length === 0) {
+                document.getElementById('reports').innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="margin: 0;">Service Reports</h3>
+                        <button onclick="loadReports()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px;">
+                            🔄 Refresh
+                        </button>
+                    </div>
+                    <p style="padding: 20px; color: #666;">No reports found.</p>
+                `;
+            } else {
+                let reportsHtml = `
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                        <thead>
+                            <tr style="background: #f8f9fa;">
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Booking ID</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Customer</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Provider</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Report Details</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Date</th>
+                                <th style="padding: 12px; text-align: left; border-bottom: 2px solid #ddd;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                allReports.forEach(report => {
+                    const date = new Date(report.created_at).toLocaleDateString('en-US', {
+                        month: 'short', day: 'numeric', year: 'numeric'
+                    });
+                    reportsHtml += `
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 12px;">${report.booking_id.substring(0, 8)}</td>
+                            <td style="padding: 12px;">${report.customer_name || 'Unknown'}</td>
+                            <td style="padding: 12px;">${report.provider_company_name || report.provider_name || 'Unknown'}</td>
+                            <td style="padding: 12px;">${(report.description || report.details || '').substring(0, 50)}${(report.description || report.details || '').length > 50 ? '...' : ''}</td>
+                            <td style="padding: 12px;">${date}</td>
+                            <td style="padding: 12px;">
+                                <button onclick="viewReportDetails('${report._id}')" 
+                                        style="background: #0070f3; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; margin-right: 5px;">
+                                    View
+                                </button>
+                                ${!report.checked ? `
+                                    <button onclick="checkReport('${report._id}')" 
+                                            style="background: #28a745; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; cursor: pointer;">
+                                        Mark as Checked
+                                    </button>
+                                ` : `
+                                    <span style="background: #d4edda; color: #155724; padding: 4px 8px; border-radius: 12px; font-size: 11px;">
+                                        ✓ Checked
+                                    </span>
+                                `}
+                            </td>
+                        </tr>
+                    `;
+                });
+                
+                reportsHtml += '</tbody></table>';
+                document.getElementById('reports').innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="margin: 0;">Service Reports <span style="font-size: 14px; color: #666;">(${uncheckedReports.length} unchecked, ${checkedReports.length} checked)</span></h3>
+                        <button onclick="loadReports()" style="background: #6c757d; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px;">
+                            🔄 Refresh
+                        </button>
+                    </div>
+                    ${reportsHtml}
+                `;
+            }
+        }
+    } catch (error) {
+        console.error('Error loading reports:', error);
+        document.getElementById('reports').innerHTML = '<h3>Service Reports</h3><p style="padding: 20px; color: #d9534f;">Failed to load reports. Please try again.</p>';
+    }
+}
+
+let currentDisputeData = null;
+let currentReportData = null;
+
+async function viewDisputeDetails(disputeId) {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/admin/disputes/${disputeId}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+            currentDisputeData = await response.json();
+            displayDisputeDetailsModal(currentDisputeData);
+        } else {
+            const error = await response.json();
+            alert('Error: ' + (error.error || 'Failed to load dispute details'));
+        }
+    } catch (error) {
+        console.error('Error loading dispute details:', error);
+        alert('Network error. Please try again.');
+    }
+}
+
+async function viewReportDetails(reportId) {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('You are not logged in. Please log in again.');
+        window.location.href = '/login';
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/admin/reports/${reportId}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+            currentReportData = await response.json();
+            displayReportDetailsModal(currentReportData);
+        } else {
+            const error = await response.json();
+            alert('Error: ' + (error.error || 'Failed to load report details'));
+        }
+    } catch (error) {
+        console.error('Error loading report details:', error);
+        alert('Network error. Please try again.');
+    }
+}
+
+function displayDisputeDetailsModal(dispute) {
+    const bookingDate = dispute.booking_details && dispute.booking_details.booking_time
+        ? new Date(dispute.booking_details.booking_time).toLocaleDateString('en-US', {
+            month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        })
+        : 'N/A';
+    
+    const createdDate = new Date(dispute.created_at).toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    
+    const responses = dispute.responses || [];
+    
+    let modalHtml = `
+        <div id="disputeDetailsModal" style="display: block; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); overflow: auto;">
+            <div style="background-color: #fefefe; margin: 5% auto; padding: 0; border: 1px solid #888; width: 90%; max-width: 800px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                <div style="padding: 20px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
+                    <h2 style="margin: 0; color: #333;">Dispute Details</h2>
+                    <span onclick="closeDisputeDetailsModal()" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 20px;">&times;</span>
+                </div>
+                <div style="padding: 20px; max-height: 70vh; overflow-y: auto;">
+                    <div style="display: grid; gap: 20px;">
+                        <div>
+                            <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #d9534f; padding-bottom: 5px;">Booking Information</h3>
+                            <p style="margin: 5px 0;"><strong>Booking ID:</strong> ${dispute.booking_id.substring(0, 8)}</p>
+                            <p style="margin: 5px 0;"><strong>Service Type:</strong> ${dispute.booking_details ? dispute.booking_details.service_type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'N/A'}</p>
+                            <p style="margin: 5px 0;"><strong>Scheduled Time:</strong> ${bookingDate}</p>
+                            <p style="margin: 5px 0;"><strong>Service Address:</strong> ${dispute.booking_details ? dispute.booking_details.service_address || 'N/A' : 'N/A'}</p>
+                        </div>
+                        <div>
+                            <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #d9534f; padding-bottom: 5px;">Parties Involved</h3>
+                            <p style="margin: 5px 0;"><strong>Customer:</strong> ${dispute.customer_name || 'Unknown'}</p>
+                            <p style="margin: 5px 0;"><strong>Customer Email:</strong> ${dispute.customer_email || 'N/A'}</p>
+                            <p style="margin: 5px 0;"><strong>Provider (Company):</strong> ${dispute.provider_company_name || dispute.provider_name || 'Unknown'}</p>
+                            <p style="margin: 5px 0;"><strong>Provider (Owner):</strong> ${dispute.provider_owner_name || 'Unknown'}</p>
+                        </div>
+                        <div>
+                            <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #d9534f; padding-bottom: 5px;">Dispute Information</h3>
+                            <p style="margin: 5px 0;"><strong>Status:</strong> <span style="background: #d9534f; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px;">${dispute.status.charAt(0).toUpperCase() + dispute.status.slice(1)}</span></p>
+                            <p style="margin: 5px 0;"><strong>Created:</strong> ${createdDate}</p>
+                            <p style="margin: 5px 0;"><strong>Description:</strong></p>
+                            <div style="background: #f8f9fa; padding: 15px; border-radius: 4px; margin-top: 5px; line-height: 1.6;">
+                                ${dispute.description}
+                            </div>
+                        </div>
+                        ${responses.length > 0 ? `
+                            <div>
+                                <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #d9534f; padding-bottom: 5px;">Provider Responses</h3>
+                                ${responses.map((response, idx) => {
+                                    const responseDate = new Date(response.responded_at).toLocaleDateString('en-US', {
+                                        month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                                    });
+                                    return `
+                                        <div style="background: #e8f5e9; padding: 15px; border-radius: 4px; margin-bottom: 10px; border-left: 4px solid #28a745;">
+                                            <p style="margin: 0 0 5px 0; font-size: 12px; color: #666;">Response ${idx + 1} - ${responseDate}</p>
+                                            <p style="margin: 0; line-height: 1.6;">${response.text}</p>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                    ${dispute.status === 'open' ? `
+                        <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd;">
+                            <label for="resolutionNotes" style="display: block; margin-bottom: 5px; font-weight: 600;">Resolution Notes (Optional):</label>
+                            <textarea id="resolutionNotes" rows="3" placeholder="Add notes about how this dispute was resolved..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; resize: vertical; box-sizing: border-box; font-family: inherit;"></textarea>
+                            <button onclick="resolveDisputeWithNotes('${dispute._id}')" 
+                                    style="background: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin-top: 10px;">
+                                Resolve Dispute
+                            </button>
+                        </div>
+                    ` : dispute.status === 'resolved' && dispute.resolution_notes ? `
+                        <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd;">
+                            <h4 style="margin: 0 0 10px 0;">Resolution Notes</h4>
+                            <div style="background: #d4edda; padding: 15px; border-radius: 4px; border-left: 4px solid #28a745;">
+                                <p style="margin: 0; line-height: 1.6;">${dispute.resolution_notes}</p>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Remove existing modal if any
+    const existingModal = document.getElementById('disputeDetailsModal');
+    if (existingModal) {
+        existingModal.remove();
+    }
+    
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+}
+
+function closeDisputeDetailsModal() {
+    const modal = document.getElementById('disputeDetailsModal');
+    if (modal) {
+        modal.remove();
+    }
+    currentDisputeData = null;
+}
+
+async function resolveDisputeWithNotes(disputeId) {
+    const resolutionNotes = document.getElementById('resolutionNotes').value.trim();
+    
+    const token = localStorage.getItem('token');
+    try {
+        const response = await fetch(`/api/admin/disputes/${disputeId}/resolve`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ resolution_notes: resolutionNotes })
+        });
+        
+        if (response.ok) {
+            alert('Dispute resolved successfully!');
+            closeDisputeDetailsModal();
+            loadDisputes();
+        } else {
+            const error = await response.json();
+            alert('Error: ' + (error.error || 'Failed to resolve dispute'));
+        }
+    } catch (error) {
+        console.error('Error resolving dispute:', error);
+        alert('Network error. Please try again.');
+    }
+}
+
+function displayReportDetailsModal(report) {
+    const bookingDate = report.booking_details && report.booking_details.booking_time
+        ? new Date(report.booking_details.booking_time).toLocaleDateString('en-US', {
+            month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        })
+        : 'N/A';
+    
+    const createdDate = new Date(report.created_at).toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    
+    let modalHtml = `
+        <div id="reportDetailsModal" style="display: block; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); overflow: auto;">
+            <div style="background-color: #fefefe; margin: 5% auto; padding: 0; border: 1px solid #888; width: 90%; max-width: 800px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                <div style="padding: 20px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
+                    <h2 style="margin: 0; color: #333;">Report Details</h2>
+                    <span onclick="closeReportDetailsModal()" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 20px;">&times;</span>
+                </div>
+                <div style="padding: 20px; max-height: 70vh; overflow-y: auto;">
+                    <div style="display: grid; gap: 20px;">
+                        <div>
+                            <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #ffc107; padding-bottom: 5px;">Booking Information</h3>
+                            <p style="margin: 5px 0;"><strong>Booking ID:</strong> ${report.booking_id.substring(0, 8)}</p>
+                            <p style="margin: 5px 0;"><strong>Service Type:</strong> ${report.booking_details ? report.booking_details.service_type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'N/A'}</p>
+                            <p style="margin: 5px 0;"><strong>Scheduled Time:</strong> ${bookingDate}</p>
+                            <p style="margin: 5px 0;"><strong>Service Address:</strong> ${report.booking_details ? report.booking_details.service_address || 'N/A' : 'N/A'}</p>
+                        </div>
+                        <div>
+                            <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #ffc107; padding-bottom: 5px;">Parties Involved</h3>
+                            <p style="margin: 5px 0;"><strong>Customer:</strong> ${report.customer_name || 'Unknown'}</p>
+                            <p style="margin: 5px 0;"><strong>Customer Email:</strong> ${report.customer_email || 'N/A'}</p>
+                            <p style="margin: 5px 0;"><strong>Provider (Company):</strong> ${report.provider_company_name || report.provider_name || 'Unknown'}</p>
+                            <p style="margin: 5px 0;"><strong>Provider (Owner):</strong> ${report.provider_owner_name || 'Unknown'}</p>
+                        </div>
+                        <div>
+                            <h3 style="margin: 0 0 10px 0; color: #333; border-bottom: 2px solid #ffc107; padding-bottom: 5px;">Report Information</h3>
+                            <p style="margin: 5px 0;"><strong>Status:</strong> <span style="background: #ffc107; color: #333; padding: 4px 8px; border-radius: 12px; font-size: 12px;">${report.status.charAt(0).toUpperCase() + report.status.slice(1)}</span></p>
+                            <p style="margin: 5px 0;"><strong>Checked:</strong> ${report.checked ? '<span style="background: #28a745; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px;">✓ Checked</span>' : '<span style="background: #6c757d; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px;">Not Checked</span>'}</p>
+                            ${report.checked && report.checked_at ? `
+                                <p style="margin: 5px 0;"><strong>Checked At:</strong> ${new Date(report.checked_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                            ` : ''}
+                            <p style="margin: 5px 0;"><strong>Type:</strong> ${report.type ? report.type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Service Report'}</p>
+                            <p style="margin: 5px 0;"><strong>Created:</strong> ${createdDate}</p>
+                            <p style="margin: 5px 0;"><strong>Report Details:</strong></p>
+                            <div style="background: #f8f9fa; padding: 15px; border-radius: 4px; margin-top: 5px; line-height: 1.6;">
+                                ${report.description || report.details || 'No details provided'}
+                            </div>
+                            ${report.checked && report.check_notes ? `
+                                <p style="margin: 15px 0 5px 0;"><strong>Check Notes:</strong></p>
+                                <div style="background: #d4edda; padding: 15px; border-radius: 4px; border-left: 4px solid #28a745; line-height: 1.6;">
+                                    ${report.check_notes}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                    ${!report.checked ? `
+                        <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd;">
+                            <label for="checkNotes" style="display: block; margin-bottom: 5px; font-weight: 600;">Check Notes (Optional):</label>
+                            <textarea id="checkNotes" rows="3" placeholder="Add notes about reviewing this report..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; resize: vertical; box-sizing: border-box; font-family: inherit;"></textarea>
+                            <button onclick="checkReportWithNotes('${report._id}')" 
+                                    style="background: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin-top: 10px;">
+                                Mark as Checked
+                            </button>
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Remove existing modal if any
+    const existingModal = document.getElementById('reportDetailsModal');
+    if (existingModal) {
+        existingModal.remove();
+    }
+    
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+}
+
+function closeReportDetailsModal() {
+    const modal = document.getElementById('reportDetailsModal');
+    if (modal) {
+        modal.remove();
+    }
+    currentReportData = null;
+}
+
+async function checkReport(reportId) {
+    if (!confirm('Mark this report as checked?')) return;
+    
+    const token = localStorage.getItem('token');
+    try {
+        const response = await fetch(`/api/admin/reports/${reportId}/check`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({})
+        });
+        
+        if (response.ok) {
+            alert('Report marked as checked successfully!');
+            closeReportDetailsModal();
+            loadReports();
+        } else {
+            const error = await response.json();
+            alert('Error: ' + (error.error || 'Failed to check report'));
+        }
+    } catch (error) {
+        console.error('Error checking report:', error);
+        alert('Network error. Please try again.');
+    }
+}
+
+async function checkReportWithNotes(reportId) {
+    const checkNotes = document.getElementById('checkNotes').value.trim();
+    
+    const token = localStorage.getItem('token');
+    try {
+        const response = await fetch(`/api/admin/reports/${reportId}/check`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ notes: checkNotes })
+        });
+        
+        if (response.ok) {
+            alert('Report marked as checked successfully!');
+            closeReportDetailsModal();
+            loadReports();
+        } else {
+            const error = await response.json();
+            alert('Error: ' + (error.error || 'Failed to check report'));
+        }
+    } catch (error) {
+        console.error('Error checking report:', error);
+        alert('Network error. Please try again.');
+    }
+}
+
+// Close modals when clicking outside
+window.onclick = function(event) {
+    const disputeModal = document.getElementById('disputeDetailsModal');
+    const reportModal = document.getElementById('reportDetailsModal');
+    if (event.target == disputeModal) {
+        closeDisputeDetailsModal();
+    }
+    if (event.target == reportModal) {
+        closeReportDetailsModal();
+    }
+}
+
+async function resolveDispute(disputeId) {
+    // Open the dispute details modal first to allow adding resolution notes
+    await viewDisputeDetails(disputeId);
+}
+
+function escalateDispute(disputeId) {
+    if (!confirm('Escalate this dispute to senior admin?')) return;
+    alert('Dispute escalated successfully!');
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    loadDisputes();
+    loadReports();
+});
+</script>
+{% endblock %}

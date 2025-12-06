@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AyudaBesh{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/globals.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwindcss.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if not request.path.startswith('/admin') %}
+    <nav style="
+        background: #0070f3;
+        padding: 1rem 2rem;
+        color: white;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    ">
+        <div>
+            <a href="#" id="ayudabeshTitle" onclick="handleTitleClick(event); return false;" style="color: white; text-decoration: none; font-weight: bold; font-size: 1.2rem; cursor: pointer;">
+                AyudaBesh
+            </a>
+        </div>
+        
+        <div style="display: flex; gap: 1.5rem; align-items: center;">
+            {% if request.path in ['/login', '/signup'] %}
+                <div>
+                    {% if request.path == '/login' %}
+                        <a href="/signup" style="color: white; text-decoration: none;">Sign Up</a>
+                    {% else %}
+                        <a href="/login" style="color: white; text-decoration: none;">Login</a>
+                    {% endif %}
+                </div>
+            {% else %}
+                <!-- ✅ Logout button for authenticated pages -->
+                <script>
+                    const token = localStorage.getItem('token');
+                    if (token) {
+                        document.write(`
+                            <button onclick="logout()" style="
+                                background: rgba(255,255,255,0.2);
+                                border: 1px solid white;
+                                color: white;
+                                padding: 6px 12px;
+                                border-radius: 4px;
+                                cursor: pointer;
+                            ">Logout</button>
+                        `);
+                    }
+                </script>
+            {% endif %}
+        </div>
+    </nav>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+
+    <!-- ✅ Authentication and logout scripts -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const token = localStorage.getItem('token');
+            const protectedPaths = ['/customer/dashboard', '/provider/dashboard'];
+            const currentPath = window.location.pathname;
+
+            // Redirect to login if accessing protected route without token
+            if (protectedPaths.includes(currentPath) && !token) {
+                window.location.href = '/login';
+                return;
+            }
+        });
+
+        // ✅ Proper logout function
+        function logout() {
+            fetch('/api/auth/logout', {
+                method: 'POST',
+                credentials: 'include'
+            }).finally(() => {
+                localStorage.clear();
+                window.location.href = '/login';
+            });
+        }
+
+        // Handle AyudaBesh title click - navigate to appropriate dashboard
+        function handleTitleClick(event) {
+            event.preventDefault();
+            const token = localStorage.getItem('token');
+            const user = JSON.parse(localStorage.getItem('user') || 'null');
+            
+            if (!token || !user) {
+                // Not logged in, go to home
+                window.location.href = '/';
+                return;
+            }
+            
+            // Navigate to dashboard based on role
+            const role = user.role;
+            if (role === 'admin') {
+                window.location.href = '/admin/dashboard';
+            } else if (role === 'provider') {
+                window.location.href = '/provider/dashboard';
+            } else if (role === 'customer') {
+                window.location.href = '/customer/dashboard';
+            } else {
+                // Fallback to home
+                window.location.href = '/';
+            }
+        }
+    </script>
+    
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
